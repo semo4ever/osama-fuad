@@ -102,8 +102,19 @@ class _MasterDataPageState extends State<MasterDataPage>
 
   String? nameError(String value) =>
       value.trim().isEmpty ? 'الحقل مطلوب' : null;
-  double? parsePrice(String value) =>
-      value.trim().isEmpty ? 0.0 : double.tryParse(value);
+  double? parsePrice(String value) {
+    final normalized = value
+        .trim()
+        .replaceAll(',', '')
+        .replaceAll('٬', '')
+        .replaceAll('٫', '.')
+        .replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (match) {
+      final digit = match.group(0)!.codeUnitAt(0);
+      final zero = digit >= 0x06f0 ? 0x06f0 : 0x0660;
+      return String.fromCharCode(digit - zero + 0x30);
+    });
+    return normalized.isEmpty ? 0.0 : double.tryParse(normalized);
+  }
 
   Future<void> typeDialog([Map<String, Object?>? row]) async {
     final name = TextEditingController(text: '${row?['name'] ?? ''}');
@@ -154,6 +165,7 @@ class _MasterDataPageState extends State<MasterDataPage>
     final ice = TextEditingController(text: '${row?['ice_price'] ?? 0}');
     final fee = TextEditingController(text: '${row?['freezing_fee'] ?? 0}');
     int typeId = (row?['type_id'] as int?) ?? types.first['id'] as int;
+    String? formError;
     final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
@@ -203,6 +215,11 @@ class _MasterDataPageState extends State<MasterDataPage>
                             decimal: true),
                         decoration:
                             const InputDecoration(labelText: 'سعر التثليج')),
+                    if (formError != null)
+                      Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(formError!,
+                              style: const TextStyle(color: Colors.red))),
                   ])),
                   actions: [
                     TextButton(
@@ -216,9 +233,15 @@ class _MasterDataPageState extends State<MasterDataPage>
                             ice.text,
                             fee.text
                           ].map(parsePrice).toList();
-                          if (nameError(name.text) != null ||
-                              values.any((v) => v == null || v! < 0)) return;
-                          Navigator.pop(ctx, true);
+                          if (nameError(name.text) != null) {
+                            setDialog(() => formError = 'أدخل اسم المنتج.');
+                          } else if (values
+                              .any((v) => v == null || v < 0)) {
+                            setDialog(() => formError =
+                                'تحقق من الأسعار؛ أدخل أرقامًا صحيحة غير سالبة.');
+                          } else {
+                            Navigator.pop(ctx, true);
+                          }
                         },
                         child: const Text('حفظ')),
                   ],
@@ -647,13 +670,15 @@ class _MasterDataPageState extends State<MasterDataPage>
         ])),
       ]),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => switch (tabs.index) {
-          0 => typeDialog(),
-          1 => productDialog(),
-          2 => partyDialog('customer'),
-          3 => partyDialog('supplier'),
-          _ => priceDialog(),
-        },
+        onPressed: loading || error != null
+            ? null
+            : () => switch (tabs.index) {
+                  0 => typeDialog(),
+                  1 => productDialog(),
+                  2 => partyDialog('customer'),
+                  3 => partyDialog('supplier'),
+                  _ => priceDialog(),
+                },
         icon: const Icon(Icons.add),
         label: const Text('إضافة'),
       ),
