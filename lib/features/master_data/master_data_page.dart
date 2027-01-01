@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../data/unified_db.dart';
+import '../../utils/number_utils.dart';
 
 class MasterDataPage extends StatefulWidget {
   const MasterDataPage({super.key});
@@ -45,7 +46,14 @@ class _MasterDataPageState extends State<MasterDataPage>
       });
     }
     try {
-      final d = await db.database;
+      final d = await db.database.timeout(const Duration(seconds: 15));
+      final typeCount =
+          await d.rawQuery('SELECT COUNT(*) AS n FROM product_types');
+      if ((typeCount.first['n'] as int) == 0) {
+        await d.insert(
+            'product_types',
+            {'name': 'دبة مياه', 'created_at': DateTime.now().toIso8601String()});
+      }
       final loadedTypes = await d.query('product_types', orderBy: 'name');
       final loadedProducts = await d.rawQuery('''SELECT p.*, t.name AS type_name
         FROM products p LEFT JOIN product_types t ON t.id=p.type_id ORDER BY p.name''');
@@ -103,17 +111,7 @@ class _MasterDataPageState extends State<MasterDataPage>
   String? nameError(String value) =>
       value.trim().isEmpty ? 'الحقل مطلوب' : null;
   double? parsePrice(String value) {
-    final normalized = value
-        .trim()
-        .replaceAll(',', '')
-        .replaceAll('٬', '')
-        .replaceAll('٫', '.')
-        .replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (match) {
-      final digit = match.group(0)!.codeUnitAt(0);
-      final zero = digit >= 0x06f0 ? 0x06f0 : 0x0660;
-      return String.fromCharCode(digit - zero + 0x30);
-    });
-    return normalized.isEmpty ? 0.0 : double.tryParse(normalized);
+    return parseLocalizedPrice(value);
   }
 
   Future<void> typeDialog([Map<String, Object?>? row]) async {
@@ -607,9 +605,19 @@ class _MasterDataPageState extends State<MasterDataPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      key: const ValueKey('master-data-page'),
       appBar: AppBar(
           title: const Text('البيانات الأساسية'),
+          actions: [
+            IconButton(
+              key: const ValueKey('master-data-reload'),
+              onPressed: load,
+              tooltip: 'تحديث',
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
           bottom: TabBar(
+            key: const ValueKey('master-data-tabs'),
             controller: tabs,
             isScrollable: true,
             tabs: const [
