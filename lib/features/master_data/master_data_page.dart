@@ -26,13 +26,19 @@ class _MasterDataPageState extends State<MasterDataPage>
   void initState() {
     super.initState();
     tabs = TabController(length: 5, vsync: this);
+    tabs.addListener(_tabChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) load();
     });
   }
 
+  void _tabChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    tabs.removeListener(_tabChanged);
     tabs.dispose();
     search.dispose();
     super.dispose();
@@ -607,7 +613,7 @@ class _MasterDataPageState extends State<MasterDataPage>
     return Scaffold(
       key: const ValueKey('master-data-page'),
       appBar: AppBar(
-          title: const Text('البيانات الأساسية'),
+          title: const Text('البيانات الأساسية • 0.34.20'),
           actions: [
             IconButton(
               key: const ValueKey('master-data-reload'),
@@ -678,15 +684,29 @@ class _MasterDataPageState extends State<MasterDataPage>
         ])),
       ]),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: loading || error != null
-            ? null
-            : () => switch (tabs.index) {
-                  0 => typeDialog(),
-                  1 => productDialog(),
-                  2 => partyDialog('customer'),
-                  3 => partyDialog('supplier'),
-                  _ => priceDialog(),
-                },
+        onPressed: () {
+          switch (tabs.index) {
+            case 0:
+              typeDialog();
+              break;
+            case 1:
+              if (types.isEmpty && !loading) {
+                message('أضف نوع دبب أولاً، ثم أضف المنتج.', error: true);
+                tabs.animateTo(0);
+              } else {
+                productDialog();
+              }
+              break;
+            case 2:
+              partyDialog('customer');
+              break;
+            case 3:
+              partyDialog('supplier');
+              break;
+            default:
+              priceDialog();
+          }
+        },
         icon: const Icon(Icons.add),
         label: const Text('إضافة'),
       ),
